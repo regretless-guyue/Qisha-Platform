@@ -1,0 +1,33 @@
+{
+  "server_name": "qisha-mcp-bridge",
+  "tools": [
+    {
+      "name": "nmap_scan",
+      "description": "Run a service/version scan against one target.",
+      "category": "recon",
+      "risk": "low",
+      "target_param": "target",
+      "command": {
+        "executable": "nmap",
+        "args": ["-sV", "-p", "{{ports}}", "{{target}}"],
+        "timeout_seconds": 600
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "Hostname or IP address inside the authorised scope."
+          },
+          "ports": {
+            "type": "string",
+            "description": "Port list or range passed to -p.",
+            "default": "1-1000"
+          }
+        },
+        "required": ["target"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

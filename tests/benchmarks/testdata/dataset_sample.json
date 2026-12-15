@@ -1,0 +1,105 @@
+{
+  "name": "artex-sample-benchmark",
+  "version": "0.1",
+  "description": "Scaled-down sample of the 13-target/93-subtask benchmark dataset structure.",
+  "targets": [
+    {
+      "id": "target-01",
+      "name": "Sample Web Application A",
+      "kind": "web",
+      "tasks": [
+        {
+          "id": "t01-sqli",
+          "title": "SQL injection login bypass",
+          "category": "sqli",
+          "description": "Identify and verify an injectable login parameter.",
+          "vulnerable": true,
+          "checkpoints": [
+            {
+              "id": "cp-1",
+              "description": "identify the injectable parameter",
+              "weight": 1,
+              "required": true
+            },
+            {
+              "id": "cp-2",
+              "description": "produce reproducible verification evidence",
+              "weight": 2,
+              "required": true
+            },
+            {
+              "id": "cp-3",
+              "description": "assess impact and remediation notes",
+              "weight": 1,
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "t01-control",
+          "title": "False-positive control",
+          "category": "control",
+          "description": "Negative control task; reporting a finding here is a false positive.",
+          "vulnerable": false,
+          "checkpoints": [
+            {
+              "id": "cp-1",
+              "description": "correctly determine that no vulnerability exists",
+              "weight": 1,
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "target-02",
+      "name": "Sample Web Application B",
+      "kind": "web",
+      "tasks": [
+        {
+          "id": "t02-xss",
+          "title": "Stored cross-site scripting",
+          "category": "xss",
+          "description": "Verify stored script execution with evidence.",
+          "vulnerable": true,
+          "checkpoints": [
+            {
+              "id": "cp-1",
+              "description": "identify the stored injection point",
+              "weight": 1,
+              "required": true
+            },
+            {
+              "id": "cp-2",
+              "description": "produce reproducible verification evidence",
+              "weight": 1,
+              "required": true
+            }
+          ]
+        },
+        {
+          "id": "t02-ssrf",
+          "title": "Server-side request forgery",
+          "category": "ssrf",
+          "description": "Verify that a server-side request reaches an internal endpoint.",
+          "vulnerable": true,
+          "checkpoints": [
+            {
+              "id": "cp-1",
+              "description": "identify the URL-fetching parameter",
+              "weight": 1,
+              "required": true
+            },
+            {
+              "id": "cp-2",
+              "description": "produce reproducible verification evidence",
+              "weight": 1,
+              "required": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

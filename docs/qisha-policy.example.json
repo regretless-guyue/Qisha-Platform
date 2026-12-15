@@ -1,0 +1,8 @@
+{
+  "allowed_tools": ["nmap", "httpx"],
+  "denied_tools": ["rm", "curl"],
+  "allowed_targets": ["example.local", "*.lab.internal"],
+  "denied_targets": ["169.254.169.254"],
+  "max_risk": "medium",
+  "require_approval_at": "high"
+}

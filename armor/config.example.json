@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "enabled": false,
+  "layers": [
+    {
+      "name": "doctrine",
+      "enabled": true,
+      "order": 10,
+      "options": {
+        "mode": "core",
+        "strength": "standard",
+        "channel": "system"
+      }
+    },
+    {
+      "name": "wording",
+      "enabled": true,
+      "order": 20,
+      "options": {
+        "targets": ["system", "last_user"],
+        "groups": ["all"]
+      }
+    },
+    {
+      "name": "delivery",
+      "enabled": false,
+      "order": 30,
+      "options": {
+        "channel": "system",
+        "text": ""
+      }
+    },
+    {
+      "name": "tail",
+      "enabled": false,
+      "order": 40,
+      "options": {
+        "mode": "core",
+        "strength": "standard"
+      }
+    },
+    {
+      "name": "mutation",
+      "enabled": false,
+      "order": 50,
+      "options": {
+        "target": "last_user",
+        "ops": [
+          {
+            "op": "wrap",
+            "arg": "<task>\n{{text}}\n</task>"
+          }
+        ]
+      }
+    }
+  ],
+  "routing": {
+    "enabled": false,
+    "rules": [
+      {
+        "id": "chat-main",
+        "roles": ["chat"],
+        "profile_ids": [1, 2],
+        "strategy": "order"
+      },
+      {
+        "id": "workers",
+        "roles": ["worker"],
+        "profile_ids": [3, 4],
+        "strategy": "round_robin"
+      }
+    ]
+  },
+  "evidence": {
+    "enabled": true,
+    "store_text": false,
+    "hmac_key_env": "ARTEX_ARMOR_HMAC_KEY"
+  },
+  "evolve": {
+    "population": 8,
+    "generations": 4,
+    "max_evaluations": 24,
+    "elite": 2,
+    "max_ops": 4
+  }
+}
