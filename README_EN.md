@@ -538,17 +538,22 @@ Once saved, the navbar egress IP display, proxy testing, proxy pool health check
 
 ---
 
-## Execution and Evidence Layer (Qisha)
+## Command Center and Execution Layer (Qisha)
 
-The secondary development also adds a pluggable execution boundary and evidence runtime (internal codename Qisha; the repository and product name is Qisha-Platform) alongside the Armor request-policy layer:
+Alongside the Armor request-policy layer, Qisha-Platform provides a unified execution boundary, an evidence chain, and a dark cyberpunk `/qisha` command center (the default entry after login):
 
-- **Unified execution gateway**: `core/execution` applies scope policy to tool calls and records every allowed, denied, or failed execution in a SHA-256 hash-chained evidence log;
-- **MCP tool bridge**: `modules/execution/mcp_bridge` provides schema validation and argv template expansion, exposing MCP JSON-RPC tools through `/api/qisha/mcp` without bypassing policy or evidence;
-- **Runtime observability**: `/api/qisha/status`, `tools`, `evidence`, `graph`, `session`, and `defense/alerts` expose tool schemas, evidence verification, an asset graph derived from execution events, a redacted session snapshot, and defense alerts;
+![Qisha Command Center](screenshots/qisha-command-center.png)
+
+- **Command center**: `/qisha` combines a status overview, the Armor matrix (per-layer switches, master switch, snapshot rollback, evidence), a direct tool terminal (MCP JSON-RPC), schedules, the knowledge arsenal, an asset matrix, and the provenance ledger in one page;
+- **Unified execution gateway**: `core/execution` applies scope policy to tool calls and records every allowed, denied, or failed execution in a SHA-256 hash-chained evidence log; direct execution is the default (`max_risk=critical`, `require_approval_at=none`);
+- **MCP tool bridge**: `modules/execution/mcp_bridge` provides schema validation and argv template expansion, exposing MCP JSON-RPC tools through `/api/qisha/mcp` without bypassing policy or evidence; the UI terminal and chat/task tools share the same path;
+- **Direct agent tools**: every agent automatically receives `qisha_execute` (any weapon/C2 tool), `qisha_armor` (layer switches/probe/rollback), and `qisha_knowledge` (arsenal search/import/delete) as host tools, with no manual approval gate;
+- **Knowledge arsenal**: ships with 17 methodology/payload entries, supports search, categories, JSON/JSONL import, add/delete, and persists to `<dataDir>/qisha-knowledge.json`; shared by chat and the UI;
+- **Runtime observability**: `/api/qisha/status`, `tools`, `knowledge`, `evidence`, `graph`, `session`, and `defense/alerts` expose tool schemas, evidence verification, an asset graph derived from execution events, a redacted session snapshot, and defense alerts;
 - **Extensible modules**: C2 abstractions/dispatcher, session state, defense monitoring, telemetry conversion, purple-loop checks, and lateral-reuse primitives; no concrete C2 client is bundled;
 - **Configuration and references**: optional overrides live in `<dataDir>/qisha-tools.json` and `qisha-policy.json`; examples are in [`docs/qisha-tools.example.json`](docs/qisha-tools.example.json) and [`docs/qisha-policy.example.json`](docs/qisha-policy.example.json).
 
-See [`docs/qisha.md`](docs/qisha.md) for the full structure, APIs, MCP examples, and current boundaries, and [`third_party/CREDITS.md`](third_party/CREDITS.md) for design references and third-party licenses. Existing agents, tools, and pages are unchanged; the default policy ceiling is `medium`, and C2 backends and approval verifiers are supplied by the host when needed.
+See [`docs/qisha.md`](docs/qisha.md) for the full structure, APIs, MCP examples, and current boundaries, and [`third_party/CREDITS.md`](third_party/CREDITS.md) for design references and third-party licenses. Existing ARTEX agents, tools, and pages remain available; the policy file can tighten tools, targets, and risk ceilings, but cannot re-enable the manual approval gate.
 
 ---
 

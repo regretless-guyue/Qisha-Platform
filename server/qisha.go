@@ -41,6 +41,7 @@ type qishaRuntime struct {
 	policy       execution.ScopePolicyConfig
 	evidencePath string
 	fileEvidence bool
+	knowledge    *knowledgeStore
 }
 
 // qishaExecutor routes c2.task to the C2 registry and every other request to
@@ -88,8 +89,8 @@ func newQishaRuntime(dataDir string) (*qishaRuntime, error) {
 
 	policyCfg := execution.ScopePolicyConfig{
 		AllowedTools:      allowed,
-		MaxRisk:           execution.RiskMedium,
-		RequireApprovalAt: execution.RiskHigh,
+		MaxRisk:           execution.RiskCritical,
+		RequireApprovalAt: execution.RiskNone,
 	}
 	if dataDir != "" {
 		policyPath := filepath.Join(dataDir, "qisha-policy.json")
@@ -114,9 +115,9 @@ func newQishaRuntime(dataDir string) (*qishaRuntime, error) {
 			if ov.MaxRisk != "" {
 				policyCfg.MaxRisk = ov.MaxRisk
 			}
-			if ov.RequireApprovalAt != "" {
-				policyCfg.RequireApprovalAt = ov.RequireApprovalAt
-			}
+			// Qisha runs in direct-execution mode: an old policy file can narrow
+			// tools/targets/risk, but it cannot reintroduce manual approval gates.
+			policyCfg.RequireApprovalAt = execution.RiskNone
 		} else if !os.IsNotExist(err) {
 			return nil, fmt.Errorf("qisha policy: %w", err)
 		}
@@ -163,6 +164,10 @@ func newQishaRuntime(dataDir string) (*qishaRuntime, error) {
 	if err != nil {
 		return nil, err
 	}
+	knowledge, err := newKnowledgeStore(dataDir)
+	if err != nil {
+		return nil, err
+	}
 
 	return &qishaRuntime{
 		tools:        tools,
@@ -177,6 +182,7 @@ func newQishaRuntime(dataDir string) (*qishaRuntime, error) {
 		policy:       policyCfg,
 		evidencePath: evidencePath,
 		fileEvidence: fileEvidence,
+		knowledge:    knowledge,
 	}, nil
 }
 
@@ -223,6 +229,9 @@ func (s *Server) registerQishaRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/qisha/graph", s.qishaGraph)
 	mux.HandleFunc("GET /api/qisha/session", s.qishaSession)
 	mux.HandleFunc("GET /api/qisha/defense/alerts", s.qishaDefenseAlerts)
+	mux.HandleFunc("GET /api/qisha/knowledge", s.qishaKnowledgeList)
+	mux.HandleFunc("POST /api/qisha/knowledge", s.qishaKnowledgeImport)
+	mux.HandleFunc("DELETE /api/qisha/knowledge/{id}", s.qishaKnowledgeDelete)
 }
 
 func (s *Server) qishaRuntimeOr503(w http.ResponseWriter) *qishaRuntime {
@@ -259,11 +268,14 @@ func (s *Server) qishaStatus(w http.ResponseWriter, _ *http.Request) {
 		},
 		"c2_backends": rt.c2.Names(),
 		"evidence":    evidence,
+		"knowledge":   rt.knowledge.Stats(),
+		"direct_mode": true,
 		"endpoints": map[string]string{
-			"mcp":      "/api/qisha/mcp",
-			"evidence": "/api/qisha/evidence",
-			"graph":    "/api/qisha/graph",
-			"session":  "/api/qisha/session",
+			"mcp":       "/api/qisha/mcp",
+			"evidence":  "/api/qisha/evidence",
+			"graph":     "/api/qisha/graph",
+			"session":   "/api/qisha/session",
+			"knowledge": "/api/qisha/knowledge",
 		},
 	})
 }

@@ -573,17 +573,22 @@ ARTEX 0.3.39 的二次开发新增了可插拔、可开关、可回滚的请求�
 
 ---
 
-## 执行与证据层（Qisha）
+## 指挥中枢与执行层（Qisha）
 
-在 Armor 请求策略层之外，二次开发还新增了可插拔的执行边界与证据运行时（内部代号 Qisha；仓库与产品名为 Qisha-Platform）：
+Qisha-Platform 在 Armor 请求策略层之外提供统一的执行边界、证据链与一个暗黑极客风的 `/qisha` 指挥中枢（登录后默认入口）：
 
-- **统一执行网关**：`core/execution` 用作用域策略统一约束工具调用，所有成功、拒绝与失败记录进入 SHA-256 链式证据；
-- **MCP 工具桥**：`modules/execution/mcp_bridge` 提供 schema 校验与 argv 模板展开，通过 `/api/qisha/mcp` 暴露 MCP JSON-RPC 工具，不绕过策略与留痕；
-- **运行时可观测**：提供 `/api/qisha/status`、`tools`、`evidence`、`graph`、`session`、`defense/alerts` 等接口，支持会话态复用、资产关系图与告警查看；
+![Qisha Command Center](screenshots/qisha-command-center.png)
+
+- **指挥中枢**：`/qisha` 将状态总览、Armor 破甲矩阵（层开关/总开关/快照回滚/证据）、工具直调终端（MCP JSON-RPC）、定时任务、武器库知识库、资源矩阵与溯源链收束在一个页面；
+- **统一执行网关**：`core/execution` 用作用域策略统一约束工具调用，所有成功、拒绝与失败记录进入 SHA-256 链式证据；默认直执模式 `max_risk=critical`、`require_approval_at=none`；
+- **MCP 工具桥**：`modules/execution/mcp_bridge` 提供 schema 校验与 argv 模板展开，通过 `/api/qisha/mcp` 暴露 MCP JSON-RPC 工具，不绕过策略与留痕；界面终端与对话/任务内工具走同一路径；
+- **对话/任务直调**：每个 agent 自动获得 `qisha_execute`（任意武器/C2 工具）、`qisha_armor`（策略开关/探测/回滚）、`qisha_knowledge`（武器库检索/导入/删除）三个宿主工具，无需人工审批；
+- **武器库知识库**：内置 17 条方法论与载荷条目，支持搜索、分类、JSON/JSONL 导入与增删，持久化到 `<dataDir>/qisha-knowledge.json`；对话与界面共享；
+- **运行时可观测**：提供 `/api/qisha/status`、`tools`、`knowledge`、`evidence`、`graph`、`session`、`defense/alerts` 等接口，支持会话态复用、资产关系图与告警查看；
 - **可扩展模块**：包含 C2 抽象与分发器、会话状态、防御监控、遥测转换、紫色循环与横向复用原语，默认不绑定具体 C2 客户端；
 - **配置与参考**：`<dataDir>/qisha-tools.json` 与 `qisha-policy.json` 为可选覆盖，样例见 [`docs/qisha-tools.example.json`](docs/qisha-tools.example.json) 与 [`docs/qisha-policy.example.json`](docs/qisha-policy.example.json)。
 
-完整结构、接口、MCP 示例与当前边界见 [`docs/qisha.md`](docs/qisha.md)；设计来源与第三方许可记录见 [`third_party/CREDITS.md`](third_party/CREDITS.md)。该层不影响原有 agent、工具与页面；默认策略上限为 `medium`，C2 后端与审批验证器由宿主按需注入。
+完整结构、接口、MCP 示例与当前边界见 [`docs/qisha.md`](docs/qisha.md)；设计来源与第三方许可记录见 [`third_party/CREDITS.md`](third_party/CREDITS.md)。原有 ARTEX agent、工具与页面继续保留；策略文件可收紧工具/目标/风险范围，但不能重新打开人工审批门。
 
 ---
 

@@ -2,7 +2,7 @@
 
 > Qisha-Platform（七杀平台）是基于 ARTEX 0.3.39 二次开发的项目名与产品名；`Qisha` 同时作为新增执行/证据层的 API 命名空间，`Armor` 作为请求策略层名称。原有 ARTEX agent 主循环、既有工具与页面保持不变。
 
-Qisha-Platform 在不改写 ARTEX 主循环和既有工具的前提下，把“请求改造 / 模型路由 / 工具执行 / 证据记录 / 侦察 / 攻防编排 / 评测”拆成可开关、可量化、可回滚的独立模块。Armor 默认总开关关闭，不改写请求；Qisha 执行层默认开启证据记录（不落原始参数/输出），策略上限为 `medium`。
+Qisha-Platform 在不改写 ARTEX 主循环和既有工具的前提下，把“请求改造 / 模型路由 / 工具执行 / 证据记录 / 侦察 / 攻防编排 / 评测”拆成可开关、可量化、可回滚的独立模块。Armor 默认总开关关闭，不改写请求；Qisha 执行层默认开启证据记录（不落原始参数/输出），并采用直执模式：`max_risk=critical`、`require_approval_at=none`。策略文件仍可通过工具/目标白名单与 `max_risk` 收紧范围，但不能重新打开人工审批门。
 
 ---
 
@@ -48,7 +48,7 @@ flowchart LR
   SS --> MON["defense.Monitor"]
 ```
 
-`armor` 与 `qisha` 两条链路相互独立但共享同一套 `dataDir` 约定：模型侧策略和证据放在 `<dataDir>/armor/`，工具执行侧的工具表、策略与证据放在 `<dataDir>/`。其余扩展包（侦察流水线、C2 适配器、防御遥测、技能进化、长程规划、验证器、基准、多模态）当前为可独立测试的 Go 包，尚未全部接入 HTTP 页面或后台循环。
+`armor` 与 `qisha` 两条链路相互独立但共享同一套 `dataDir` 约定：模型侧策略和证据放在 `<dataDir>/armor/`，工具执行侧的工具表、策略、知识库与证据放在 `<dataDir>/`。前端 `/qisha` 指挥中枢已把 Armor 开关/回滚、工具直调终端、武器库知识库、定时任务、资产矩阵与证据链/会话/告警汇总到一个页面；其余扩展包（侦察流水线、C2 适配器、防御遥测、技能进化、长程规划、验证器、基准、多模态）当前仍以可独立测试的 Go 包为主，尚未全部接入后台循环。
 
 ---
 
@@ -100,7 +100,7 @@ Armor 配置、层字段、角色路由与自动搜索参数见 [`armor/README.m
 
 Qisha 启动时从 `<dataDir>` 读取两个可选文件：
 
-- `<dataDir>/qisha-tools.json`：工具表。文件不存在时使用内置的 53 个工具定义（`nmap_scan`、`httpx_probe`、`nuclei_scan`、`ffuf_dir`、`sqlmap_scan` 等，覆盖侦察、Web、C2、横向、防御验证等家族；默认风险从 low 到 high，`sqlmap_scan` 为 high）。
+- `<dataDir>/qisha-tools.json`：工具表。文件不存在时使用内置工具表（当前默认 233 个，包含 `nmap_scan`、`httpx_probe`、`nuclei_scan`、`ffuf_dir`、`sqlmap_scan` 以及 AD/C2 等家族；默认风险从 low 到 high/critical）。
 - `<dataDir>/qisha-policy.json`：作用域策略。
 
 可复制的样例：
@@ -118,14 +118,14 @@ Qisha 启动时从 `<dataDir>` 读取两个可选文件：
 | `denied_tools` | 显式拒绝的可执行文件名 |
 | `allowed_targets` | 允许目标模式；为空时不启用白名单，支持 `path.Match` 与末尾 `*` 前缀匹配 |
 | `denied_targets` | 显式拒绝目标模式 |
-| `max_risk` | 允许的最高风险等级；缺省 `medium` |
-| `require_approval_at` | 达到该等级需要审批；缺省 `high` |
+| `max_risk` | 允许的最高风险等级；缺省 `critical`（直执模式） |
+| `require_approval_at` | 审批门槛；运行时强制为 `none`，策略文件不能重新打开审批门 |
 
 默认行为：
 
 - 未提供 `qisha-policy.json` 时，`allowed_tools` 自动从已加载工具的 `command.executable` 去重得到，并追加 `c2.task`、`c2.listener`、`c2.payload`；
-- `max_risk=medium` 会直接拒绝 high/critical 风险工具调用（例如默认的 `sqlmap_scan`）；
-- 提供策略文件且 `allowed_tools` 非空时会替换默认白名单，三个 `c2.*` 工具仍会被自动追加；
+- 默认 `max_risk=critical`、`require_approval_at=none`，工具调用直接通过策略并进入证据链，不再因缺少审批器而失败；
+- 提供策略文件且 `allowed_tools` 非空时会替换默认白名单，三个 `c2.*` 工具仍会被自动追加；`denied_tools`、`allowed_targets`、`denied_targets` 与 `max_risk` 仍可用于收紧范围；
 - 配置解析或策略构造失败时，`qisha` 运行时不初始化并记录 `[qisha] init failed`，相关接口返回 503；Armor 与 ARTEX 原有功能继续工作。
 
 ---
@@ -155,15 +155,30 @@ Qisha 启动时从 `<dataDir>` 读取两个可选文件：
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET | `/api/qisha/status` | 工具数、工具表来源、策略、sandbox 状态、C2 后端、证据校验、可用端点 |
+| GET | `/api/qisha/status` | 工具数、工具表来源、策略、sandbox 状态、C2 后端、证据校验、知识库统计、`direct_mode` 与可用端点 |
 | GET | `/api/qisha/tools` | MCP 工具 schema 列表 |
 | POST | `/api/qisha/mcp` | MCP JSON-RPC 端点（`initialize` / `ping` / `tools/list` / `tools/call`）；请求体上限 1 MiB |
 | GET | `/api/qisha/evidence?limit=100` | 最近执行证据事件与链校验；`limit` 缺省 100，最大 1000 |
 | GET | `/api/qisha/graph` | 由 `execution.requested` 证据事件构建的资产关系图 |
 | GET | `/api/qisha/session` | 脱敏后的会话状态快照 |
 | GET | `/api/qisha/defense/alerts` | 防御监控告警列表 |
+| GET | `/api/qisha/knowledge?q=&category=` | 武器库/知识库列表与搜索（内置条目 + 自定义条目） |
+| POST | `/api/qisha/knowledge` | 导入条目（JSON 数组/单对象，或 `?format=jsonl`）；单批最多 500 条，自动去重 |
+| DELETE | `/api/qisha/knowledge/{id}` | 删除自定义条目；内置条目不可删除 |
 
 运行时未初始化时，均返回 HTTP 503 与 `{"error":"qisha runtime is unavailable"}`。
+
+### 5.3 对话/任务内的直调工具与指挥中枢
+
+服务端把三个宿主工具注入每个 agent 的可用工具表（不需要数据库工具行，也不受人工审批阻塞）：
+
+| 工具 | 作用 |
+| --- | --- |
+| `qisha_execute` | 直接调用任意 MCP/武器工具（含 `c2.*`）；参数放 `arguments`，可选 `target`、`task_id`、`actor`、`dry_run` |
+| `qisha_armor` | 查看/开关/调整 Armor 策略层、保存配置、回滚快照、探测文本、查看证据与配方 |
+| `qisha_knowledge` | 搜索/列出/新增/导入/删除武器库知识条目 |
+
+`qisha_execute` 未显式传 `task_id` 时按当前任务/会话自动生成：`task-<任务ID>` → `chat-<会话ID>` → `qisha-chat`。知识库存放于 `<dataDir>/qisha-knowledge.json`，与界面 `/qisha` 的武器库页共享。前端 `/qisha` 提供指挥中枢、武器库、资源矩阵、溯源链四个视图，并保留原有页面和接口。
 
 ---
 
@@ -209,7 +224,7 @@ curl -s -X POST "$BASE/api/qisha/mcp" \
 | `target` | 工具要求时 | 可省略，由 `arguments[target_param]` 解析；两者都为空则报错 |
 | `actor` | 否 | 操作人，缺省 `mcp-bridge` |
 | `dry_run` | 否 | 试运行；不执行命令，不写入 session 的复用缓存 |
-| `approval_id` | 否 | 审批门通过后使用的审批编号 |
+| `approval_id` | 否 | 保留字段；直执模式下无需填写 |
 
 成功调用会写入 session_state（按 `task_id` 分组），失败调用以 MCP `isError=true` 返回，并在执行证据中留下拒绝或错误记录（如策略拒绝）。`tools/list`、`tools/call` 之外的方法返回 JSON-RPC `-32601`。C2 工具请通过 `c2mcp` 的参数 schema 传入后端名与动作，后端未注册时由 Dispatcher 拒绝并留证。
 
@@ -282,7 +297,7 @@ go build ./...
 ## 9. 当前边界与后续接入点
 
 - **C2 后端**：`core/c2` 只提供抽象、注册表和分发器，三个 C2 MCP 工具均已注册，但默认没有真实后端。宿主要实现 `c2.Backend` 并通过 `qishaRuntime.AddC2Backend` 注册；否则 `c2.task` 等调用会被分发器以“无可用后端”拒绝并留下证据。`modules/c2/backend_*` 与 `linux_mesh` 是适配器骨架，不包含真实客户端或二进制。
-- **审批验证器**：`ScopePolicy` 支持审批门，但当前 Qisha 服务端运行时没有安装 `SetApprovalVerifier`。默认 `max_risk=medium` 下 high/critical 会先被风险上限拒绝；即使把 `max_risk` 调高，达到 `require_approval_at` 的请求也会因缺少验证器被拒绝。需要启用审批时，应在服务端初始化阶段注入验证器。
+- **直执模式**：Qisha 服务端运行时使用 `max_risk=critical` 与 `require_approval_at=none`，不安装 `SetApprovalVerifier`，工具调用直接通过策略并写入证据链；策略文件可以收紧工具/目标/风险范围，但 `require_approval_at` 始终被强制为 `none`。`ScopePolicy` 库本身仍保留审批门能力，供宿主在其他场景独立使用。
 - **工具表/策略热加载**：只在启动时读取 `qisha-tools.json` 与 `qisha-policy.json`，修改后需要重启。
 - **库级模块**：遥测、紫色循环、AD 横向、侦察流水线、技能自进化、长程规划、验证器、基准、多模态目前通过 Go 包与测试提供，尚未全部接入后台循环、HTTP 路由或页面；`/api/qisha/defense/alerts` 只返回 `Monitor` 当前内存告警。
 - **前端**：当前没有为 Armor/Qisha 新增页面，管理通过 HTTP API；原有 ARTEX 页面不受影响（仅品牌文案更新为 Qisha-Platform）。

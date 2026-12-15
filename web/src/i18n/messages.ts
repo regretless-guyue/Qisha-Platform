@@ -43,6 +43,7 @@ export const messages = {
   "language.change": ["切换语言", "Change language"],
   "nav.features": ["功能", "Features"],
   "nav.system": ["系统", "System"],
+  "nav.qisha": ["指挥中枢", "Command Center"],
   "nav.dashboard": ["仪表盘", "Dashboard"],
   "nav.chat": ["对话", "Chat"],
   "nav.tasks": ["任务", "Tasks"],

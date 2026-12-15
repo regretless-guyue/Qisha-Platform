@@ -17,6 +17,7 @@ import (
 type Risk string
 
 const (
+	RiskNone     Risk = "none"
 	RiskLow      Risk = "low"
 	RiskMedium   Risk = "medium"
 	RiskHigh     Risk = "high"
@@ -38,6 +39,8 @@ func (r Risk) Valid() bool {
 // Rank returns the ordered severity of a risk grade.
 func (r Risk) Rank() (int, bool) {
 	switch strings.ToLower(strings.TrimSpace(string(r))) {
+	case string(RiskNone), "off":
+		return 0, true
 	case string(RiskLow):
 		return 1, true
 	case string(RiskMedium):

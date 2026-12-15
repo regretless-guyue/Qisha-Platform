@@ -72,7 +72,7 @@ func (p *ScopePolicy) Authorize(ctx context.Context, req Request) (Decision, err
 		return Decision{Reason: fmt.Sprintf("risk %s exceeds max_risk %s", req.Risk, p.cfg.MaxRisk)}, nil
 	}
 	approvalRank, _ := p.cfg.RequireApprovalAt.Rank()
-	if rank >= approvalRank {
+	if approvalRank > 0 && rank >= approvalRank {
 		if strings.TrimSpace(req.ApprovalID) == "" {
 			return Decision{NeedsApproval: true, Reason: fmt.Sprintf("risk %s requires approval", req.Risk)}, nil
 		}

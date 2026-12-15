@@ -10,7 +10,7 @@ import {
   ClipboardList,
   FolderOpen,
   FolderSync,
-  LayoutDashboard,
+  Radar,
   type LucideIcon,
   MessageSquare,
   Network,
@@ -69,7 +69,7 @@ export const sidebarItems: NavGroup[] = [
     id: 1,
     label: "功能",
     items: [
-      { id: "dashboard", title: "仪表盘", url: "/dashboard", icon: LayoutDashboard },
+      { id: "qisha", title: "指挥中枢", url: "/qisha", icon: Radar },
       { id: "chat", title: "对话", url: "/chat", icon: MessageSquare },
       { id: "tasks", title: "任务", url: "/function/tasks", icon: Target },
       { id: "schedules", title: "计划任务", url: "/function/schedules", icon: CalendarClock },
