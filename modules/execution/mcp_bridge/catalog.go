@@ -230,6 +230,13 @@ func qCatalog() []catalogSpec {
 		s("nikto_ssl_scan", "web", execution.RiskMedium, "nikto", "-ssl", "-host"),
 		s("nuclei_tag_scan", "web", execution.RiskMedium, "nuclei", "-tags", "cve", "-u"),
 		s("whatweb_aggressive", "recon", execution.RiskMedium, "whatweb", "-a", "3"),
+
+		// High-signal modern scanners and secret/code analysis (5)
+		s("linkfinder_run", "web", execution.RiskLow, "linkfinder", "-o", "cli", "-i"),
+		s("gitleaks_scan", "exploit", execution.RiskLow, "gitleaks", "detect", "--source"),
+		s("trufflehog_scan", "exploit", execution.RiskLow, "trufflehog", "filesystem", "--no-update"),
+		s("semgrep_scan", "exploit", execution.RiskLow, "semgrep", "scan", "--quiet"),
+		s("checkov_scan", "cloud", execution.RiskLow, "checkov", "-d"),
 	}
 }
 
@@ -246,12 +253,17 @@ func CatalogConfig() Config {
 		}
 		args := append([]string(nil), spec.args...)
 		args = append(args, "{{target}}", "{{options}}")
+		meta := metadataFor(spec.name, spec.category, spec.executable)
 		tools = append(tools, Tool{
 			Name:        spec.name,
 			Description: desc,
 			Category:    spec.category,
 			Risk:        spec.risk,
 			TargetParam: "target",
+			Module:      meta.module,
+			Homepage:    meta.homepage,
+			Tags:        meta.tags,
+			Featured:    meta.featured,
 			Command:     CommandTemplate{Executable: spec.executable, Args: args, TimeoutSeconds: 600},
 			InputSchema: Schema{
 				Type: "object",

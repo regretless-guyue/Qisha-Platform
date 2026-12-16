@@ -901,10 +901,11 @@ func (s *Server) reseedMainAgentPrompt() {
 	log.Printf("[prompts] mainagent 提示词已追加新默认版本(加入目标达成后反问建目标,一次性)")
 }
 
-// reseedAutoPrompt 把 auto 提示词刷成【当前代码默认】——加入 resume_task /
-// set_task_goals / add_task_intent 以及「原地继续优先于新建任务」原则。
+// reseedAutoPrompt 把 auto 提示词刷成【当前代码默认】——加入 Qisha 直调工具、
+// 免授权确认原则，以及 resume_task / set_task_goals / add_task_intent 与
+// 「原地继续优先于新建任务」原则。
 func (s *Server) reseedAutoPrompt() {
-	const flag = "auto_prompt_task_reopen_v1"
+	const flag = "auto_prompt_qisha_direct_v1"
 	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
 		return
 	}

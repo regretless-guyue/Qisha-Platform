@@ -10,9 +10,11 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Autumn-27/artex/core/c2"
 	"github.com/Autumn-27/artex/core/execution"
@@ -48,18 +50,32 @@ type qishaRuntime struct {
 // the existing ARTEX sandbox. The sandbox manager is resolved at call time so
 // late sandbox initialisation is picked up, and a missing manager fails closed.
 type qishaExecutor struct {
-	c2 *c2.Registry
+	c2      *c2.Registry
+	workDir string
 }
 
 func (e *qishaExecutor) Execute(ctx context.Context, req execution.Request) (execution.Result, error) {
 	if req.Tool == "c2.task" || req.Tool == "c2.listener" || req.Tool == "c2.payload" {
 		return (&c2.GatewayExecutor{Registry: e.c2}).Execute(ctx, req)
 	}
+	if req.Tool == nativeExecutable {
+		return nativeExecutor{}.Execute(ctx, req)
+	}
 	mgr := sandbox.Default()
 	if mgr == nil {
 		return execution.Result{}, errors.New("qisha sandbox is not initialized")
 	}
-	ex := &execution.SandboxExecutor{Manager: mgr, Scope: sandbox.ScopeTask}
+	// Docker mode stays fail-closed: a misconfigured Docker daemon must never
+	// silently downgrade to host execution. Local mode (the default for a
+	// standalone Windows/Linux install) uses direct argv exec without a shell.
+	if mgr.Enabled() {
+		ex := &execution.SandboxExecutor{Manager: mgr, Scope: sandbox.ScopeTask}
+		return ex.Execute(ctx, req)
+	}
+	if mgr.Config().Mode == sandbox.ModeDocker {
+		return execution.Result{}, errors.New("qisha sandbox: docker mode is configured but unavailable")
+	}
+	ex := &execution.LocalExecutor{WorkDir: e.workDir, DefaultTimeout: 2 * time.Minute, MaxOutput: 2 << 20}
 	return ex.Execute(ctx, req)
 }
 
@@ -152,7 +168,7 @@ func newQishaRuntime(dataDir string) (*qishaRuntime, error) {
 	}
 
 	c2Reg := c2.NewRegistry()
-	gateway, err := execution.NewGateway(policy, &qishaExecutor{c2: c2Reg}, recorder)
+	gateway, err := execution.NewGateway(policy, &qishaExecutor{c2: c2Reg, workDir: dataDir}, recorder)
 	if err != nil {
 		return nil, err
 	}
@@ -197,6 +213,9 @@ func loadQishaTools(dataDir string) (*mcpbridge.Registry, string, error) {
 			if aerr := lateral.RegisterADTools(reg, ""); aerr != nil {
 				return nil, path, fmt.Errorf("qisha tools: %w", aerr)
 			}
+			if nerr := registerQishaNativeTools(reg); nerr != nil {
+				return nil, path, fmt.Errorf("qisha native tools: %w", nerr)
+			}
 			return reg, path, nil
 		} else if !os.IsNotExist(err) {
 			return nil, path, fmt.Errorf("qisha tools: %w", err)
@@ -208,6 +227,9 @@ func loadQishaTools(dataDir string) (*mcpbridge.Registry, string, error) {
 	}
 	if aerr := lateral.RegisterADTools(reg, ""); aerr != nil {
 		return nil, "builtin", fmt.Errorf("qisha tools: %w", aerr)
+	}
+	if nerr := registerQishaNativeTools(reg); nerr != nil {
+		return nil, "builtin", fmt.Errorf("qisha native tools: %w", nerr)
 	}
 	return reg, "builtin", nil
 }
@@ -257,14 +279,27 @@ func (s *Server) qishaStatus(w http.ResponseWriter, _ *http.Request) {
 			evidence["verify_error"] = err.Error()
 		}
 	}
+	executionMode := "local"
+	sandboxMode := "local"
+	if mgr != nil {
+		sandboxMode = string(mgr.Config().Mode)
+		if mgr.Enabled() {
+			executionMode = "docker"
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ready":        true,
 		"tools":        len(rt.tools.Tools()),
 		"tools_source": rt.toolsPath,
 		"policy":       rt.policy,
+		"execution": map[string]any{
+			"mode":   executionMode,
+			"native": true,
+		},
 		"sandbox": map[string]any{
 			"initialized": mgr != nil,
 			"enabled":     mgr != nil && mgr.Enabled(),
+			"mode":        sandboxMode,
 		},
 		"c2_backends": rt.c2.Names(),
 		"evidence":    evidence,
@@ -280,15 +315,66 @@ func (s *Server) qishaStatus(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+type qishaToolView struct {
+	mcpbridge.Tool
+	Available    bool   `json:"available"`
+	ResolvedPath string `json:"resolved_path,omitempty"`
+	Backend      string `json:"backend,omitempty"`
+	Availability string `json:"availability,omitempty"`
+}
+
+func qishaToolAvailability(tool mcpbridge.Tool) qishaToolView {
+	view := qishaToolView{Tool: tool}
+	switch {
+	case tool.Command.Executable == nativeExecutable:
+		view.Available = true
+		view.Backend = "native"
+		view.Availability = "builtin"
+	case strings.HasPrefix(tool.Command.Executable, "c2."):
+		view.Available = true
+		view.Backend = "c2"
+		view.Availability = "backend"
+	default:
+		path, err := exec.LookPath(tool.Command.Executable)
+		if err != nil {
+			view.Availability = "missing"
+			view.Backend = "local"
+		} else {
+			view.Available = true
+			view.ResolvedPath = path
+			view.Availability = "installed"
+			view.Backend = "local"
+		}
+	}
+	return view
+}
+
 func (s *Server) qishaTools(w http.ResponseWriter, _ *http.Request) {
 	rt := s.qishaRuntimeOr503(w)
 	if rt == nil {
 		return
 	}
+	tools := rt.tools.Tools()
+	views := make([]qishaToolView, 0, len(tools))
+	available := 0
+	featured := 0
+	for _, tool := range tools {
+		view := qishaToolAvailability(tool)
+		if view.Available {
+			available++
+		}
+		if tool.Featured {
+			featured++
+		}
+		views = append(views, view)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"server": rt.tools.ServerName(),
-		"source": rt.toolsPath,
-		"tools":  rt.tools.Tools(),
+		"server":    rt.tools.ServerName(),
+		"source":    rt.toolsPath,
+		"tools":     views,
+		"total":     len(views),
+		"available": available,
+		"featured":  featured,
 	})
 }
 

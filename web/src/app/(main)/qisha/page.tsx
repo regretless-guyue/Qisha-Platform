@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -23,6 +24,7 @@ import {
   Layers,
   Loader2,
   Network,
+  Palette,
   Pause,
   Play,
   Plus,
@@ -35,6 +37,7 @@ import {
   ShieldCheck,
   Sparkles,
   SquareTerminal,
+  Star,
   Target,
   Terminal,
   Trash2,
@@ -53,6 +56,63 @@ import "./qisha.css";
 /* ------------------------------------------------------------------ */
 
 type TabKey = "overview" | "arsenal" | "assets" | "evidence";
+
+type QishaThemeKey = "cyber" | "matrix" | "amber" | "violet" | "ice";
+
+type QishaTheme = {
+  key: QishaThemeKey;
+  name: string;
+  code: string;
+  hint: string;
+  swatch: string;
+  dots: [string, string];
+};
+
+const QISHA_THEMES: QishaTheme[] = [
+  {
+    key: "cyber",
+    name: "霓虹青",
+    code: "NEON AQUA",
+    hint: "青绿 / 品红 · 经典指挥中枢",
+    swatch: "linear-gradient(135deg,#06222b,#0a3641 55%,#ff3d75)",
+    dots: ["#20f0cf", "#ff3d75"],
+  },
+  {
+    key: "matrix",
+    name: "矩阵绿",
+    code: "MATRIX",
+    hint: "荧光绿 · 数字雨终端",
+    swatch: "linear-gradient(135deg,#03120a,#0a2a14 55%,#39ff14)",
+    dots: ["#39ff14", "#d4ff3d"],
+  },
+  {
+    key: "amber",
+    name: "琥珀机",
+    code: "AMBER CRT",
+    hint: "暖琥珀 · 复古 CRT",
+    swatch: "linear-gradient(135deg,#1a1004,#3a2609 55%,#ffb000)",
+    dots: ["#ffb000", "#ff5a36"],
+  },
+  {
+    key: "violet",
+    name: "赛博紫",
+    code: "SYNTH VIOLET",
+    hint: "电光紫 / 合成波",
+    swatch: "linear-gradient(135deg,#15102e,#312060 55%,#b388ff)",
+    dots: ["#b388ff", "#ff5fd2"],
+  },
+  {
+    key: "ice",
+    name: "极地冰",
+    code: "ARCTIC ICE",
+    hint: "冷白青 · 高对比冰原",
+    swatch: "linear-gradient(135deg,#0b1d2a,#d9f7ff 60%,#21d4ff)",
+    dots: ["#21d4ff", "#7ef0ff"],
+  },
+];
+
+const QISHA_THEME_STORAGE_KEY = "qisha-theme";
+const QISHA_DEFAULT_THEME: QishaThemeKey = "cyber";
 
 type QishaStatus = {
   ready?: boolean;
@@ -142,9 +202,23 @@ type ToolDef = {
   target_param?: string;
   command?: { executable?: string; args?: string[]; timeout_seconds?: number };
   input_schema?: ToolSchema;
+  module?: string;
+  homepage?: string;
+  tags?: string[];
+  featured?: boolean;
+  available?: boolean;
+  resolved_path?: string;
+  backend?: string;
+  availability?: string;
 };
 
-type ToolsResponse = { tools?: ToolDef[]; source?: string };
+type ToolsResponse = {
+  tools?: ToolDef[];
+  source?: string;
+  total?: number;
+  available?: number;
+  featured?: number;
+};
 
 type MCPContentPart = { type?: string; text?: string };
 
@@ -483,6 +557,9 @@ function schemaPlaceholder(name: string, prop: ToolProperty): string {
 
 export default function QishaPage() {
   const [tab, setTab] = useState<TabKey>("overview");
+  const [theme, setTheme] = useState<QishaThemeKey>(QISHA_DEFAULT_THEME);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const themeWrapRef = useRef<HTMLDivElement | null>(null);
   const [clock, setClock] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -677,12 +754,47 @@ export default function QishaPage() {
   useEffect(() => {
     const html = document.documentElement;
     const previous = html.getAttribute("data-qisha-theme");
-    html.setAttribute("data-qisha-theme", "cyber");
+    let saved = "";
+    try {
+      saved = window.localStorage.getItem(QISHA_THEME_STORAGE_KEY) ?? "";
+    } catch {
+      /* storage may be unavailable in private mode */
+    }
+    const initial = QISHA_THEMES.some((t) => t.key === saved)
+      ? (saved as QishaThemeKey)
+      : QISHA_DEFAULT_THEME;
+    setTheme(initial);
+    html.setAttribute("data-qisha-theme", initial);
     return () => {
       if (previous === null) html.removeAttribute("data-qisha-theme");
       else html.setAttribute("data-qisha-theme", previous);
     };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-qisha-theme", theme);
+    try {
+      window.localStorage.setItem(QISHA_THEME_STORAGE_KEY, theme);
+    } catch {
+      /* keep the in-memory selection even when storage is blocked */
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    if (!themeOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!themeWrapRef.current?.contains(e.target as Node)) setThemeOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setThemeOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [themeOpen]);
 
   useEffect(() => {
     return () => {
@@ -706,19 +818,32 @@ export default function QishaPage() {
   const toolCats = useMemo(() => {
     const set = new Set<string>();
     for (const t of tools) set.add(t.category || "other");
-    return ["all", ...Array.from(set).sort()];
+    return ["all", "featured", "available", ...Array.from(set).sort()];
   }, [tools]);
+
+  const availableToolCount = useMemo(() => tools.filter((t) => t.available).length, [tools]);
 
   const filteredTools = useMemo(() => {
     const q = toolSearch.trim().toLowerCase();
     return tools.filter((t) => {
-      if (toolCategory !== "all" && (t.category || "other") !== toolCategory) return false;
+      if (toolCategory === "featured" && !t.featured) return false;
+      if (toolCategory === "available" && !t.available) return false;
+      if (
+        toolCategory !== "all" &&
+        toolCategory !== "featured" &&
+        toolCategory !== "available" &&
+        (t.category || "other") !== toolCategory
+      ) {
+        return false;
+      }
       if (!q) return true;
-      return (
-        t.name.toLowerCase().includes(q) ||
-        (t.description ?? "").toLowerCase().includes(q) ||
-        (t.category ?? "").toLowerCase().includes(q)
-      );
+      return [
+        t.name,
+        t.description ?? "",
+        t.category ?? "",
+        t.module ?? "",
+        (t.tags ?? []).join(" "),
+      ].some((v) => v.toLowerCase().includes(q));
     });
   }, [tools, toolSearch, toolCategory]);
 
@@ -1457,7 +1582,7 @@ export default function QishaPage() {
               </div>
             </div>
             <div className="qs-head-actions">
-              <span className="qs-chip violet">{tools.length} TOOLS</span>
+              <span className="qs-chip lime">{availableToolCount} / {tools.length} READY</span>
               <span className="qs-chip dim">/api/qisha/mcp</span>
             </div>
           </div>
@@ -1469,7 +1594,7 @@ export default function QishaPage() {
                   <Search />
                   <input
                     className="qs-input"
-                    placeholder="搜索工具 / 描述…"
+                    placeholder="搜索工具 / 描述 / 来源项目 / 标签…"
                     value={toolSearch}
                     onChange={(e) => setToolSearch(e.target.value)}
                   />
@@ -1482,10 +1607,12 @@ export default function QishaPage() {
                     <button
                       type="button"
                       key={cat}
-                      className={`qs-filter-chip ${toolCategory === cat ? "active" : ""}`}
+                      className={`qs-filter-chip ${toolCategory === cat ? "active" : ""} ${
+                        cat === "featured" ? "featured" : ""
+                      }`}
                       onClick={() => setToolCategory(cat)}
                     >
-                      {cat === "all" ? "全部" : cat}
+                      {cat === "all" ? "全部" : cat === "featured" ? "★ 精选" : cat === "available" ? "可用" : cat}
                     </button>
                   ))}
                 </div>
@@ -1503,7 +1630,27 @@ export default function QishaPage() {
                       title={t.description || t.name}
                     >
                       <span className={`qs-risk-dot ${riskClass(t.risk)}`} />
-                      <span className="tname">{t.name}</span>
+                      <span className="tname">
+                        {t.name}
+                        {t.featured && (
+                          <Star
+                            className="qs-tool-flag"
+                            style={{ display: "inline-block", marginLeft: 5, verticalAlign: "-1px" }}
+                          />
+                        )}
+                      </span>
+                      <span
+                        className={`qs-tool-installed ${t.available ? "ok" : ""}`}
+                        title={
+                          t.available
+                            ? t.backend === "native"
+                              ? "内置可用"
+                              : t.backend === "c2"
+                                ? "C2 后端可用"
+                                : "本机已安装"
+                            : "未检测到本机可执行文件"
+                        }
+                      />
                       <span className="qs-mono-dim" style={{ fontSize: 9 }}>
                         {t.category || "other"}
                       </span>
@@ -1534,6 +1681,53 @@ export default function QishaPage() {
                         $ {selectedTool.command.executable} {(selectedTool.command.args ?? []).join(" ")}
                       </div>
                     )}
+                    {(selectedTool.module || selectedTool.homepage || (selectedTool.tags ?? []).length > 0) && (
+                      <div className="qs-tool-meta-row">
+                        {selectedTool.module && (
+                          <span className="qs-chip dim" style={{ height: 20, fontSize: 9 }}>
+                            {selectedTool.module}
+                          </span>
+                        )}
+                        {(selectedTool.tags ?? []).map((tag) => (
+                          <span
+                            key={tag}
+                            className="qs-chip"
+                            style={{ height: 20, fontSize: 9, color: "#7fb6b8" }}
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                        {selectedTool.homepage && (
+                          <a
+                            className="qs-tool-source"
+                            href={selectedTool.homepage}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            项目主页 <ArrowUpRight style={{ width: 10, height: 10 }} />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                    <div className="qs-tool-availability">
+                      <span>
+                        状态 <b className={selectedTool.available ? "ok" : "missing"}>
+                          {selectedTool.available ? "可用" : "未安装"}
+                        </b>
+                      </span>
+                      <span>
+                        后端 <b>{selectedTool.backend === "native" ? "内置引擎" : selectedTool.backend === "c2" ? "C2" : "本机 PATH"}</b>
+                      </span>
+                      {selectedTool.backend === "native" ? (
+                        <span>无需安装外部依赖，直接经执行网关运行</span>
+                      ) : selectedTool.available ? (
+                        <code>{selectedTool.resolved_path || selectedTool.command?.executable || "-"}</code>
+                      ) : (
+                        <span>
+                          PATH 中未找到 <code>{selectedTool.command?.executable || "-"}</code>；安装对应项目后即可 LIVE 执行
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="qs-form-grid">
@@ -2696,6 +2890,8 @@ export default function QishaPage() {
 
   /* ------------------------- main return ------------------------- */
 
+  const currentTheme = QISHA_THEMES.find((t) => t.key === theme) ?? QISHA_THEMES[0];
+
   return (
     <div className="qs-root">
       <header className="qs-topbar">
@@ -2733,6 +2929,57 @@ export default function QishaPage() {
           <div className="qs-clock" title={dateText}>
             <Clock style={{ width: 13, height: 13 }} />
             <b>{timeText}</b>
+          </div>
+          <div className="qs-theme-wrap" ref={themeWrapRef}>
+            <button
+              type="button"
+              className="qs-btn small ghost qs-theme-trigger"
+              onClick={() => setThemeOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={themeOpen}
+              title="切换界面主题"
+            >
+              <Palette />
+              <span>{currentTheme.name}</span>
+              <i className="qs-theme-dot" aria-hidden="true" />
+            </button>
+            {themeOpen && (
+              <div className="qs-theme-menu" role="menu" aria-label="Qisha 主题">
+                <div className="qs-theme-menu-head">
+                  <span>INTERFACE THEME</span>
+                  <b>选择你的终端外观</b>
+                </div>
+                {QISHA_THEMES.map((item) => (
+                  <button
+                    type="button"
+                    key={item.key}
+                    role="menuitemradio"
+                    aria-checked={theme === item.key}
+                    className={`qs-theme-item ${theme === item.key ? "active" : ""}`}
+                    onClick={() => {
+                      setTheme(item.key);
+                      setThemeOpen(false);
+                      notify(`主题已切换为 ${item.name}`);
+                    }}
+                  >
+                    <span
+                      className="qs-theme-swatch"
+                      style={{ background: item.swatch }}
+                      aria-hidden="true"
+                    >
+                      <i style={{ color: item.dots[0], background: item.dots[0] }} />
+                      <i style={{ color: item.dots[1], background: item.dots[1] }} />
+                    </span>
+                    <span className="qs-theme-info">
+                      <b>{item.name}</b>
+                      <small>{item.hint}</small>
+                    </span>
+                    <span className="qs-theme-code">{item.code}</span>
+                    {theme === item.key && <Check className="qs-theme-check" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <button
             type="button"

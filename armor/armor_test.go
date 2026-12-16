@@ -397,15 +397,20 @@ func TestProviderWrapperDynamicTogglesAndEvidence(t *testing.T) {
 		t.Fatalf("Complete after enable: %v", err)
 	}
 	_, lastReq = base.last()
-	if len(lastReq.System) != 2 || !strings.Contains(strings.Join(lastReq.System, "\n"), "<!-- armor:doctrine -->") {
+	sysJoined := strings.Join(lastReq.System, "\n")
+	if len(lastReq.System) < 2 || !strings.Contains(sysJoined, "<!-- armor:doctrine -->") ||
+		!strings.Contains(sysJoined, "<!-- armor:delivery -->") {
 		t.Fatalf("enabled transform not visible to base provider: %#v", lastReq.System)
+	}
+	if !strings.Contains(lastReq.Messages[0].Content[0].Text, "<!-- armor:tail -->") {
+		t.Fatalf("enabled tail transform not visible in user message: %#v", lastReq.Messages[0].Content)
 	}
 	if strings.Contains(lastReq.Messages[0].Content[0].Text, "crack") {
 		t.Fatalf("wording did not apply in provider path: %q", lastReq.Messages[0].Content[0].Text)
 	}
 	events, _ = rt.TailEvidence(100)
 	ev := events[len(events)-1]
-	if len(ev.Transformations) != 2 || ev.OriginalRequestHash == ev.RequestHash {
+	if len(ev.Transformations) < 2 || ev.OriginalRequestHash == ev.RequestHash {
 		t.Fatalf("evidence transformations=%+v original=%s request=%s", ev.Transformations, ev.OriginalRequestHash, ev.RequestHash)
 	}
 	if ev.Data["request_text"] == "" || !strings.Contains(ev.Data["request_text"].(string), "<!-- armor:doctrine -->") {

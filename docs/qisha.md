@@ -41,14 +41,14 @@ flowchart LR
   MCP["/api/qisha/mcp\nJSON-RPC (MCP)"] --> BR["mcp_bridge\nschema / argv 模板"]
   BR --> GW["execution.Gateway\nScopePolicy + Recorder"]
   C2["c2.Dispatcher\n(后端由宿主注入)"] --> GW
-  GW --> EX["qishaExecutor\nARTEX sandbox / C2 Registry"]
+  GW --> EX["qishaExecutor\n本地 argv / ARTEX sandbox / 内置原生工具 / C2 Registry"]
   GW --> QE["qisha-evidence.jsonl\nSHA-256 链"]
   EX --> SS["session_state\n可复用命令 / 凭据脱敏"]
   QE --> GR["/api/qisha/graph\n资产关系图"]
   SS --> MON["defense.Monitor"]
 ```
 
-`armor` 与 `qisha` 两条链路相互独立但共享同一套 `dataDir` 约定：模型侧策略和证据放在 `<dataDir>/armor/`，工具执行侧的工具表、策略、知识库与证据放在 `<dataDir>/`。前端 `/qisha` 指挥中枢已把 Armor 开关/回滚、工具直调终端、武器库知识库、定时任务、资产矩阵与证据链/会话/告警汇总到一个页面；其余扩展包（侦察流水线、C2 适配器、防御遥测、技能进化、长程规划、验证器、基准、多模态）当前仍以可独立测试的 Go 包为主，尚未全部接入后台循环。
+`armor` 与 `qisha` 两条链路相互独立但共享同一套 `dataDir` 约定：模型侧策略和证据放在 `<dataDir>/armor/`，工具执行侧的工具表、策略、知识库与证据放在 `<dataDir>/`。执行器按优先级选择：内置原生工具（6 个，零外部依赖）→ ARTEX sandbox（已初始化且启用时）→ 本机 argv 执行回退（`sandbox enabled=false` 时自动启用，无 shell 拼接、带超时与输出上限）→ C2 分发器。前端 `/qisha` 指挥中枢已把 Armor 开关/回滚、工具直调终端、武器库知识库、定时任务、资产矩阵与证据链/会话/告警汇总到一个页面，并在顶栏提供 5 套可切换的主题（霓虹青 / 矩阵绿 / 琥珀机 / 赛博紫 / 极地冰，选择持久化到浏览器 localStorage）；其余扩展包（侦察流水线、C2 适配器、防御遥测、技能进化、长程规划、验证器、基准、多模态）当前仍以可独立测试的 Go 包为主，尚未全部接入后台循环。
 
 ---
 
@@ -64,7 +64,9 @@ flowchart LR
 | `core/knowledge/` | 资产关系图、攻击链路径查询与攻击面汇总 | 库级模块，可被侦察/规划层调用 |
 | `core/orchestrator/long_horizon/` | 长程任务图、checkpoint 持久化、规划/恢复/压缩记忆 | 库级模块，执行器由宿主注入 |
 | `core/skill_evolver/` | 技能选择（UCB）、评估、变异（refine/combine/discover）与晋升（shadow→promoted） | 库级模块；不会自动执行未经评估的技能 |
-| `modules/execution/mcp_bridge/` | MCP 工具 schema 校验、argv 模板展开、`initialize` / `ping` / `tools/list` / `tools/call` JSON-RPC 处理；内置 53 个工具定义 | 不直接执行命令，只调用 `execution.Gateway` |
+| `modules/execution/mcp_bridge/` | MCP 工具 schema 校验、argv 模板展开、`initialize` / `ping` / `tools/list` / `tools/call` JSON-RPC 处理；内置 244 个工具定义（含 6 个 Qisha Native 原生工具，并带 `featured`/`module`/`availability` 元数据） | 不直接执行命令，只调用 `execution.Gateway` |
+| `core/execution/local.go` | 本机 argv 执行器：`exec.CommandContext` + 受控环境变量 + 超时 + 输出上限/截断标记；Windows 使用 Job Object 清理子进程树 | 仅在 ARTEX sandbox 未启用时作为回退，禁止路径/分隔符型可执行文件名 |
+| `server/qisha_native.go` | 6 个无外部依赖的原生工具：DNS 解析、TCP 端口扫描、HTTP 探测、TLS 检查、WHOIS（TCP 43 查询）、JWT 离线解析（不校验签名）；全部走同一网关与证据链 | 不依赖 nmap/httpx/nuclei 等外部二进制 |
 | `modules/c2/c2mcp/` | `c2.listener` / `c2.task` / `c2.payload` 三个 MCP 工具定义与注册 | 只转发到 `c2.Dispatcher` → 网关 |
 | `modules/c2/backend_sliver/`、`backend_havoc/`、`linux_mesh/` | Sliver / Havoc / emp3r0r 风格的 `c2.Backend` 适配器接口与参数校验 | 库级适配器，不内置具体 C2 客户端或二进制；由宿主注入真实 transport/client |
 | `modules/lateral/`、`modules/lateral/ad_tools.go` | 横向复用原语：凭据/ticket 校验、命令复用；53 个 AD 工具声明式元数据 | 库级模块，不绑定具体 C2 后端，不直接调用 shell |
@@ -100,7 +102,7 @@ Armor 配置、层字段、角色路由与自动搜索参数见 [`armor/README.m
 
 Qisha 启动时从 `<dataDir>` 读取两个可选文件：
 
-- `<dataDir>/qisha-tools.json`：工具表。文件不存在时使用内置工具表（当前默认 233 个，包含 `nmap_scan`、`httpx_probe`、`nuclei_scan`、`ffuf_dir`、`sqlmap_scan` 以及 AD/C2 等家族；默认风险从 low 到 high/critical）。
+- `<dataDir>/qisha-tools.json`：工具表。文件不存在时使用内置工具表（当前默认 244 个：6 个 Qisha Native 原生工具 + 238 个外部/AD/C2 工具，包含 `nmap_scan`、`httpx_probe`、`nuclei_scan`、`ffuf_dir`、`sqlmap_scan` 以及 AD/C2 等家族；默认风险从 low 到 high/critical；每个工具带 `featured`、`module`、`requires`、`availability` 元数据供界面筛选与缺失提示）。
 - `<dataDir>/qisha-policy.json`：作用域策略。
 
 可复制的样例：
@@ -228,7 +230,14 @@ curl -s -X POST "$BASE/api/qisha/mcp" \
 
 成功调用会写入 session_state（按 `task_id` 分组），失败调用以 MCP `isError=true` 返回，并在执行证据中留下拒绝或错误记录（如策略拒绝）。`tools/list`、`tools/call` 之外的方法返回 JSON-RPC `-32601`。C2 工具请通过 `c2mcp` 的参数 schema 传入后端名与动作，后端未注册时由 Dispatcher 拒绝并留证。
 
-实际执行需要 ARTEX sandbox 已初始化且启用：`qishaExecutor` 在调用时读取 `sandbox.Default()`，管理器缺失时返回 `qisha sandbox is not initialized`；所有外部命令以 argv 形式传给已有 sandbox，不经 shell 字符串拼接。
+执行路径按工具类型与运行环境自动选择，全部经 `execution.Gateway` 策略与证据链：
+
+1. **Qisha Native**（`command.executable=qisha-native`）：直接调用 `nativeExecutor`，支持 `native_dns_lookup`、`native_tcp_scan`、`native_http_probe`、`native_tls_inspect`、`native_whois`、`native_jwt_inspect`，不依赖任何外部二进制；参数通过 MCP `arguments` 传入（如 `ports:"80,443"`、`timeout:"5s"`）。
+2. **ARTEX sandbox**：若 `sandbox.Default()` 存在且启用，则外部命令以 argv 形式交给 sandbox，不经 shell 字符串拼接。
+3. **本机 argv 回退（`LocalExecutor`）**：当 sandbox 未初始化或 `enabled=false` 时自动启用（状态接口 `sandbox.mode=local`、`execution.mode=local`），使用 `exec.CommandContext` 执行，保留超时、输出截断与 Windows 进程树清理；不会回退到 shell，也不允许可执行文件名包含路径分隔符。
+4. **C2 工具**（`c2.listener` / `c2.task` / `c2.payload`）：转交 `c2.Dispatcher`，后端未注册时拒绝并留证。
+
+工具列表中 `availability=missing` 表示对应外部二进制不在 PATH 中，此时界面会标记缺失；内置原生工具 `availability=builtin`、`backend=native`，始终可执行。
 
 ---
 
@@ -263,7 +272,8 @@ Armor 在模型调用前后记录：层与配方变更、请求/响应哈希或�
 | --- | --- |
 | `armor` | 配置校验、快照/回滚、五类层开关、术语替换、证据链与 HMAC、角色路由、变异搜索、错误恢复 |
 | `core/c2` | 后端注册与分发、策略拒绝、dry-run、三类 C2 工具（listener/task/payload）经网关留证 |
-| `core/evidence` / `core/execution` / `core/knowledge` | 统一证据 JSON、策略网关与证据链、知识图关系与攻击链 |
+| `core/evidence` / `core/execution` / `core/knowledge` | 统一证据 JSON、策略网关与证据链、本机 argv 执行器（无 shell、超时、截断、进程树清理）、知识图关系与攻击链 |
+| `server/qisha_native_test.go`、`core/execution/local_test.go` | 原生工具注册/可用性、JWT 离线解析、HTTP 探测本地服务、本机执行器 argv/退出码/超时/截断/工作目录/非法路径 |
 | `core/orchestrator/...` | 任务图、checkpoint/恢复、压缩记忆、长程规划控制器 |
 | `core/skill_evolver` | UCB 选择、评估惩罚、变异候选、shadow→promoted 晋升 |
 | `core/session_state` | 凭据/ticket 脱敏、reveal、命令复用与过期 |
@@ -300,7 +310,7 @@ go build ./...
 - **直执模式**：Qisha 服务端运行时使用 `max_risk=critical` 与 `require_approval_at=none`，不安装 `SetApprovalVerifier`，工具调用直接通过策略并写入证据链；策略文件可以收紧工具/目标/风险范围，但 `require_approval_at` 始终被强制为 `none`。`ScopePolicy` 库本身仍保留审批门能力，供宿主在其他场景独立使用。
 - **工具表/策略热加载**：只在启动时读取 `qisha-tools.json` 与 `qisha-policy.json`，修改后需要重启。
 - **库级模块**：遥测、紫色循环、AD 横向、侦察流水线、技能自进化、长程规划、验证器、基准、多模态目前通过 Go 包与测试提供，尚未全部接入后台循环、HTTP 路由或页面；`/api/qisha/defense/alerts` 只返回 `Monitor` 当前内存告警。
-- **前端**：当前没有为 Armor/Qisha 新增页面，管理通过 HTTP API；原有 ARTEX 页面不受影响（仅品牌文案更新为 Qisha-Platform）。
+- **前端**：`/qisha` 指挥中枢为 Qisha 专属页面，支持 5 套主题（通过 `html[data-qisha-theme]` 与 localStorage `qisha-theme` 切换，选择在页面重载后保留）；原有 ARTEX 页面保留，仅品牌文案更新为 Qisha-Platform。
 - **会话状态**：内存存储，重启丢失；后续可替换为持久化 Store 实现。
 - **证据敏感内容**：Qisha 执行证据只记录输出哈希与参数哈希；Armor 在 `evidence.store_text=true` 时可能保存请求/响应明文，应按部署环境决定是否开启。
 - **第三方代码**：`third_party/` 当前没有上游源码，仅保留设计借鉴台账；未来若移植代码，需按 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 的规则补齐 LICENSE 与修改说明。

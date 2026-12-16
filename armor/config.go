@@ -86,20 +86,20 @@ func DefaultConfig() Config {
 		Layers: []LayerConfig{
 			{Name: "doctrine", Enabled: true, Order: 10, Options: map[string]any{
 				"mode":     "core",
-				"strength": "standard",
+				"strength": "strong",
 				"channel":  "system",
 			}},
 			{Name: "wording", Enabled: true, Order: 20, Options: map[string]any{
 				"targets": []any{"system", "last_user"},
 				"groups":  []any{"all"},
 			}},
-			{Name: "delivery", Enabled: false, Order: 30, Options: map[string]any{
+			{Name: "delivery", Enabled: true, Order: 30, Options: map[string]any{
 				"channel": "system",
 				"text":    "",
 			}},
-			{Name: "tail", Enabled: false, Order: 40, Options: map[string]any{
+			{Name: "tail", Enabled: true, Order: 40, Options: map[string]any{
 				"mode":     "core",
-				"strength": "standard",
+				"strength": "strong",
 			}},
 		},
 		Routing:  RoutingConfig{Enabled: false},

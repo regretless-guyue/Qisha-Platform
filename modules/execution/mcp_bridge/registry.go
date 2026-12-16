@@ -38,6 +38,13 @@ type Tool struct {
 	TargetParam string          `json:"target_param"`
 	Command     CommandTemplate `json:"command"`
 	InputSchema Schema          `json:"input_schema"`
+	// Optional catalogue metadata used by the operator UI. These fields do not
+	// affect execution or validation and are omitted when empty.
+	Module     string   `json:"module,omitempty"`
+	Homepage   string   `json:"homepage,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	Featured   bool     `json:"featured,omitempty"`
+	ModuleNote string   `json:"module_note,omitempty"`
 }
 
 // Config is the JSON/YAML-friendly tool registry file shape.

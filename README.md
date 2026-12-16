@@ -579,9 +579,11 @@ Qisha-Platform 在 Armor 请求策略层之外提供统一的执行边界、证�
 
 ![Qisha Command Center](screenshots/qisha-command-center.png)
 
-- **指挥中枢**：`/qisha` 将状态总览、Armor 破甲矩阵（层开关/总开关/快照回滚/证据）、工具直调终端（MCP JSON-RPC）、定时任务、武器库知识库、资源矩阵与溯源链收束在一个页面；
-- **统一执行网关**：`core/execution` 用作用域策略统一约束工具调用，所有成功、拒绝与失败记录进入 SHA-256 链式证据；默认直执模式 `max_risk=critical`、`require_approval_at=none`；
-- **MCP 工具桥**：`modules/execution/mcp_bridge` 提供 schema 校验与 argv 模板展开，通过 `/api/qisha/mcp` 暴露 MCP JSON-RPC 工具，不绕过策略与留痕；界面终端与对话/任务内工具走同一路径；
+![Qisha theme switcher](screenshots/qisha-theme-switcher.png)
+
+- **指挥中枢与主题**：`/qisha` 将状态总览、Armor 破甲矩阵（层开关/总开关/快照回滚/证据）、工具直调终端（MCP JSON-RPC）、定时任务、武器库知识库、资源矩阵与溯源链收束在一个页面；顶栏提供霓虹青、矩阵绿、琥珀机、赛博紫、极地冰 5 套主题，选择保存在 localStorage 并在刷新后保留；
+- **统一执行网关**：`core/execution` 用作用域策略统一约束工具调用，所有成功、拒绝与失败记录进入 SHA-256 链式证据；默认直执模式 `max_risk=critical`、`require_approval_at=none`；当 ARTEX sandbox 未启用时自动使用本机 argv 执行器（`exec.CommandContext`，无 shell、超时、输出截断、Windows 进程树清理），不会再因 `sandbox is disabled` 导致工具全部失败；
+- **MCP 工具桥**：`modules/execution/mcp_bridge` 提供 schema 校验与 argv 模板展开，内置 244 个工具（含 6 个零依赖 Qisha Native 原生工具：DNS 解析、TCP 端口扫描、HTTP 探测、TLS 检查、WHOIS、JWT 离线解析；其余外部工具带 `featured`/`module`/`requires`/`availability` 元数据），通过 `/api/qisha/mcp` 暴露 MCP JSON-RPC 工具，不绕过策略与留痕；界面终端与对话/任务内工具走同一路径；
 - **对话/任务直调**：每个 agent 自动获得 `qisha_execute`（任意武器/C2 工具）、`qisha_armor`（策略开关/探测/回滚）、`qisha_knowledge`（武器库检索/导入/删除）三个宿主工具，无需人工审批；
 - **武器库知识库**：内置 17 条方法论与载荷条目，支持搜索、分类、JSON/JSONL 导入与增删，持久化到 `<dataDir>/qisha-knowledge.json`；对话与界面共享；
 - **运行时可观测**：提供 `/api/qisha/status`、`tools`、`knowledge`、`evidence`、`graph`、`session`、`defense/alerts` 等接口，支持会话态复用、资产关系图与告警查看；
